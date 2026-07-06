@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Legendary Raid Tracker</title>
+<style>
+  :root{
+    --bg:#0f1220; --card:#1a1e33; --card2:#22274a; --text:#eef0ff; --muted:#8b90b5;
+    --pend:#3a4066; --got:#22c55e; --later:#f59e0b; --prio:#e11d48;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  body{margin:0; font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; background:var(--bg); color:var(--text);}
+  header{position:sticky; top:0; z-index:10; background:rgba(15,18,32,.95); backdrop-filter:blur(8px); padding:12px 14px 10px; border-bottom:1px solid #262b4d;}
+  h1{margin:0 0 8px; font-size:1.1rem; display:flex; align-items:center; gap:8px;}
+  h1 .ball{width:22px;height:22px;border-radius:50%;background:linear-gradient(#ef4444 48%,#fff 48%,#fff 52%,#f8fafc 52%);border:2px solid #1e293b;position:relative;flex:none;}
+  h1 .ball::after{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:7px;height:7px;border-radius:50%;background:#fff;border:2px solid #1e293b;}
+  .bar{height:8px;background:var(--pend);border-radius:99px;overflow:hidden;margin-bottom:8px;}
+  .bar>div{height:100%;background:linear-gradient(90deg,#16a34a,#22c55e);width:0;transition:width .3s;}
+  .stats{font-size:.8rem;color:var(--muted);margin-bottom:8px;}
+  .stats b{color:var(--text);}
+  .controls{display:flex;gap:6px;flex-wrap:wrap;align-items:center;}
+  .tab{border:1px solid #2e3563;background:var(--card);color:var(--muted);border-radius:99px;padding:6px 12px;font-size:.8rem;cursor:pointer;}
+  .tab.active{background:#3b4bcf;border-color:#3b4bcf;color:#fff;}
+  .tab .n{opacity:.8;}
+  #search{flex:1;min-width:120px;background:var(--card);border:1px solid #2e3563;border-radius:99px;padding:6px 12px;color:var(--text);font-size:.85rem;outline:none;}
+  main{padding:10px 14px 80px;max-width:900px;margin:0 auto;}
+  h2{font-size:.75rem;text-transform:uppercase;letter-spacing:.12em;color:var(--muted);margin:18px 4px 8px;}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;}
+  .card{background:var(--card);border:1px solid #2a2f56;border-radius:14px;padding:10px 8px 8px;text-align:center;cursor:pointer;user-select:none;position:relative;transition:transform .08s, border-color .2s, background .2s;}
+  .card:active{transform:scale(.96);}
+  .card img{width:72px;height:72px;object-fit:contain;pointer-events:none;}
+  .card .nm{font-size:.8rem;font-weight:600;line-height:1.2;margin:4px 0 6px;min-height:2.4em;display:flex;align-items:center;justify-content:center;}
+  .pill{display:inline-block;font-size:.68rem;font-weight:700;padding:3px 10px;border-radius:99px;background:var(--pend);color:#c3c8ef;}
+  .card.got{background:#12291c;border-color:var(--got);}
+  .card.got .pill{background:var(--got);color:#052e13;}
+  .card.got img{filter:none;}
+  .card.later{background:#2b2213;border-color:var(--later);}
+  .card.later .pill{background:var(--later);color:#3b2503;}
+  .card.got::after{content:'✓';position:absolute;top:6px;right:8px;color:var(--got);font-weight:800;}
+  .card.later::after{content:'⏳';position:absolute;top:6px;right:8px;font-size:.75rem;}
+  .card.prio{background:#2d1220;border-color:var(--prio);}
+  .card.prio .pill{background:var(--prio);color:#fff;}
+  .card.prio::after{content:'★';position:absolute;top:6px;right:8px;color:var(--prio);}
+  .empty{color:var(--muted);text-align:center;padding:40px 0;font-size:.9rem;}
+  footer{position:fixed;bottom:0;left:0;right:0;background:rgba(15,18,32,.95);border-top:1px solid #262b4d;padding:8px 14px;display:flex;justify-content:space-between;align-items:center;font-size:.75rem;color:var(--muted);}
+  footer button{background:none;border:1px solid #2e3563;color:var(--muted);border-radius:8px;padding:5px 10px;font-size:.75rem;cursor:pointer;}
+  .hidden{display:none!important;}
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="ball"></span> Legendary Raid Tracker <span style="font-size:.7rem;color:var(--muted);font-weight:400;">6 jul 2026</span></h1>
+  <div class="bar"><div id="prog"></div></div>
+  <div class="stats" id="stats"></div>
+  <div class="controls">
+    <button class="tab active" data-f="all">Todos</button>
+    <button class="tab" data-f="pend">Faltan <span class="n" id="nPend"></span></button>
+    <button class="tab" data-f="got">Conseguidos <span class="n" id="nGot"></span></button>
+    <button class="tab" data-f="later">Later <span class="n" id="nLater"></span></button>
+    <button class="tab" data-f="prio">★ Prioridad <span class="n" id="nPrio"></span></button>
+    <input id="search" type="search" placeholder="Buscar…">
+  </div>
+</header>
+<main id="main"></main>
+<footer>
+  <span>Toca: Pendiente → Conseguido → Later → ★ Prioritario</span>
+  <button id="reset">Reiniciar</button>
+</footer>
+<script>
+const P = [
+ ["Articuno",144,"Kanto"],["Zapdos",145,"Kanto"],["Moltres",146,"Kanto"],
+ ["Raikou",243,"Johto"],["Entei",244,"Johto"],["Suicune",245,"Johto"],["Lugia",249,"Johto"],["Ho-Oh",250,"Johto"],
+ ["Regirock",377,"Hoenn"],["Regice",378,"Hoenn"],["Registeel",379,"Hoenn"],["Latias",380,"Hoenn"],["Latios",381,"Hoenn"],
+ ["Kyogre",382,"Hoenn"],["Groudon",383,"Hoenn"],["Rayquaza",384,"Hoenn"],
+ ["Deoxys (Normal)",386,"Hoenn"],["Deoxys (Attack)",10001,"Hoenn"],["Deoxys (Defense)",10002,"Hoenn"],["Deoxys (Speed)",10003,"Hoenn"],
+ ["Uxie",480,"Sinnoh"],["Mesprit",481,"Sinnoh"],["Azelf",482,"Sinnoh"],
+ ["Dialga",483,"Sinnoh"],["Dialga (Origin)",10245,"Sinnoh"],["Palkia",484,"Sinnoh"],["Palkia (Origin)",10246,"Sinnoh"],
+ ["Heatran",485,"Sinnoh"],["Regigigas",486,"Sinnoh"],
+ ["Giratina (Altered)",487,"Sinnoh"],["Giratina (Origin)",10007,"Sinnoh"],
+ ["Cresselia",488,"Sinnoh"],["Darkrai",491,"Sinnoh"],
+ ["Cobalion",638,"Teselia"],["Terrakion",639,"Teselia"],["Virizion",640,"Teselia"],
+ ["Tornadus (Incarnate)",641,"Teselia"],["Tornadus (Therian)",10019,"Teselia"],
+ ["Thundurus (Incarnate)",642,"Teselia"],["Thundurus (Therian)",10020,"Teselia"],
+ ["Reshiram",643,"Teselia"],["Zekrom",644,"Teselia"],
+ ["Landorus (Incarnate)",645,"Teselia"],["Landorus (Therian)",10021,"Teselia"],
+ ["Kyurem",646,"Teselia"],
+ ["Genesect",649,"Teselia"],["Genesect (Burn)",649,"Teselia"],["Genesect (Chill)",649,"Teselia"],["Genesect (Douse)",649,"Teselia"],["Genesect (Shock)",649,"Teselia"],
+ ["Xerneas",716,"Kalos"],["Yveltal",717,"Kalos"],
+ ["Tapu Koko",785,"Alola"],["Tapu Lele",786,"Alola"],["Tapu Bulu",787,"Alola"],["Tapu Fini",788,"Alola"],
+ ["Solgaleo",791,"Alola"],["Lunala",792,"Alola"],
+ ["Nihilego",793,"Alola"],["Buzzwole",794,"Alola"],["Pheromosa",795,"Alola"],["Xurkitree",796,"Alola"],
+ ["Celesteela",797,"Alola"],["Kartana",798,"Alola"],["Guzzlord",799,"Alola"],
+ ["Necrozma",800,"Alola"],["Stakataka",805,"Alola"],["Blacephalon",806,"Alola"],
+ ["Zacian (Hero)",888,"Galar"],["Zamazenta (Hero)",889,"Galar"],
+ ["Regieleki",894,"Galar"],["Regidrago",895,"Galar"],
+ ["Enamorus (Incarnate)",905,"Hisui"],["Enamorus (Therian)",10249,"Hisui"]
+];
+const GENS = ["Kanto","Johto","Hoenn","Sinnoh","Teselia","Kalos","Alola","Galar","Hisui"];
+const KEY = "pogo-legendary-tracker-2026";
+const STATES = ["pend","got","later","prio"];
+const LABEL = {pend:"Pendiente", got:"Conseguido", later:"Later", prio:"Prioritario"};
+let state = {};
+try { state = JSON.parse(localStorage.getItem(KEY)) || {}; } catch(e) { state = {}; }
+let filter = "all", query = "";
+
+const art = id => `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`;
+const spr = id => `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png`;
+
+const main = document.getElementById("main");
+const grids = {}, cards = {};
+function makeSection(title, id) {
+  const sec = document.createElement("section");
+  sec.innerHTML = `<h2>${title}</h2>`;
+  const grid = document.createElement("div");
+  grid.className = "grid";
+  sec.appendChild(grid);
+  main.appendChild(sec);
+  grids[id] = grid;
+}
+makeSection("★ Prioridad Nacional", "prio");
+GENS.forEach(g => makeSection(g, g));
+P.forEach(p => {
+  const key = p[0];
+  const c = document.createElement("div");
+  c.className = "card";
+  c.dataset.key = key;
+  c.innerHTML = `<img loading="lazy" src="${art(p[1])}" onerror="if(!this.f){this.f=1;this.src='${spr(p[1])}'}else{this.style.display='none'}" alt="">
+    <div class="nm">${key}</div><span class="pill"></span>`;
+  c.onclick = () => {
+    const cur = state[key] || "pend";
+    const next = STATES[(STATES.indexOf(cur) + 1) % STATES.length];
+    if (next === "pend") delete state[key]; else state[key] = next;
+    localStorage.setItem(KEY, JSON.stringify(state));
+    render();
+  };
+  cards[key] = c;
+  grids[p[2]].appendChild(c);
+});
+const emptyMsg = document.createElement("div");
+emptyMsg.className = "empty hidden";
+emptyMsg.textContent = "Nada por aquí 🎉";
+main.appendChild(emptyMsg);
+
+document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
+  document.querySelectorAll(".tab").forEach(x => x.classList.remove("active"));
+  t.classList.add("active");
+  filter = t.dataset.f;
+  render();
+});
+document.getElementById("search").oninput = e => { query = e.target.value.toLowerCase(); render(); };
+document.getElementById("reset").onclick = () => {
+  if (confirm("¿Borrar todo el progreso?")) { state = {}; localStorage.removeItem(KEY); render(); }
+};
+
+function render() {
+  P.forEach(p => {
+    const s = state[p[0]] || "pend";
+    (s === "prio" ? grids["prio"] : grids[p[2]]).appendChild(cards[p[0]]);
+  });
+  let counts = {pend:0, got:0, later:0, prio:0}, visible = 0;
+  document.querySelectorAll(".card").forEach(c => {
+    const s = state[c.dataset.key] || "pend";
+    counts[s]++;
+    c.classList.toggle("got", s === "got");
+    c.classList.toggle("later", s === "later");
+    c.querySelector(".pill").textContent = LABEL[s];
+    const show = (filter === "all" || filter === s) && c.dataset.key.toLowerCase().includes(query);
+    c.classList.toggle("hidden", !show);
+    if (show) visible++;
+  });
+  document.querySelectorAll("section").forEach(sec => {
+    sec.classList.toggle("hidden", !sec.querySelector(".card:not(.hidden)"));
+  });
+  emptyMsg.classList.toggle("hidden", visible > 0);
+  const total = P.length;
+  document.getElementById("prog").style.width = (counts.got / total * 100) + "%";
+  document.getElementById("stats").innerHTML =
+    `<b>${counts.got}</b>/${total} conseguidos · <b>${counts.prio}</b> prioritarios · <b>${counts.pend}</b> por cazar · <b>${counts.later}</b> para más tarde`;
+  document.getElementById("nPend").textContent = counts.pend;
+  document.getElementById("nGot").textContent = counts.got;
+  document.getElementById("nLater").textContent = counts.later;
+  document.getElementById("nPrio").textContent = counts.prio;
+}
+render();
+</script>
+</body>
+</html>
